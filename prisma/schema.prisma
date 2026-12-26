@@ -1,0 +1,443 @@
+// Guará Six Oficina — modelo de dados
+// Valores monetários são armazenados em CENTAVOS (Int) para evitar erros de arredondamento.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Perfil {
+  ADMIN
+  ATENDENTE
+  MECANICO
+}
+
+enum TipoServico {
+  BALANCEAMENTO
+  ALINHAMENTO
+  TROCA_PNEUS
+  REVISAO
+  FREIOS
+  OUTRO
+}
+
+enum StatusAgendamento {
+  AGENDADO
+  CONFIRMADO
+  CONCLUIDO
+  CANCELADO
+  NAO_COMPARECEU
+}
+
+enum StatusOS {
+  AGUARDANDO_APROVACAO
+  APROVADO
+  EM_SERVICO
+  AGUARDANDO_PECA
+  PRONTO
+  ENTREGUE
+  CANCELADO
+}
+
+enum TipoItem {
+  SERVICO
+  PECA
+}
+
+enum TipoMovimentacao {
+  ENTRADA
+  SAIDA
+  AJUSTE
+}
+
+enum FormaPagamento {
+  PIX
+  CARTAO_CREDITO
+  CARTAO_DEBITO
+  DINHEIRO
+  TRANSFERENCIA
+}
+
+enum StatusPagamento {
+  PENDENTE
+  PAGO
+  CANCELADO
+}
+
+enum TipoFoto {
+  ENTRADA
+  SERVICO
+}
+
+enum TipoLembrete {
+  REVISAO
+  TROCA_OLEO
+  OUTRO
+}
+
+enum StatusLembrete {
+  PENDENTE
+  CONTATADO
+  CONCLUIDO
+}
+
+/// Dados da oficina (registro único, id = 1)
+model Configuracao {
+  id                   Int      @id @default(1)
+  nomeOficina          String
+  cnpj                 String?
+  endereco             String?
+  telefone             String?
+  whatsapp             String?
+  email                String?
+  horarioFuncionamento String?
+  logo                 Bytes?
+  logoMime             String?
+  agendaInicio         String   @default("08:00")
+  agendaFim            String   @default("18:00")
+  agendaIntervaloMin   Int      @default(60)
+  agendaDiasSemana     String   @default("1,2,3,4,5,6")
+  agendaVagasPorHorario Int     @default(2)
+  rodapeDocumentos     String?
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@map("configuracoes")
+}
+
+model Usuario {
+  id           String   @id @default(cuid())
+  nome         String
+  email        String   @unique
+  senhaHash    String
+  perfil       Perfil
+  ativo        Boolean  @default(true)
+  sessaoVersao Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  osAtribuidas    OrdemServico[]      @relation("MecanicoOS")
+  osCriadas       OrdemServico[]      @relation("CriadorOS")
+  agendamentos    Agendamento[]
+  historicoStatus HistoricoStatusOS[]
+  movimentacoes   MovimentacaoEstoque[]
+  notas           NotaOS[]
+  fotos           FotoOS[]
+
+  @@index([perfil, ativo])
+  @@map("usuarios")
+}
+
+model Cliente {
+  id          String   @id @default(cuid())
+  nome        String
+  whatsapp    String
+  email       String?
+  documento   String?
+  endereco    String?
+  observacoes String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  veiculos     Veiculo[]
+  agendamentos Agendamento[]
+  ordens       OrdemServico[]
+  lembretes    Lembrete[]
+
+  @@index([nome])
+  @@index([whatsapp])
+  @@map("clientes")
+}
+
+model Veiculo {
+  id        String   @id @default(cuid())
+  clienteId String
+  placa     String   @unique
+  marca     String
+  modelo    String
+  ano       Int?
+  cor       String?
+  km        Int?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cliente      Cliente        @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  agendamentos Agendamento[]
+  ordens       OrdemServico[]
+  lembretes    Lembrete[]
+
+  @@index([clienteId])
+  @@map("veiculos")
+}
+
+model Servico {
+  id         String       @id @default(cuid())
+  nome       String
+  categoria  TipoServico  @default(OUTRO)
+  preco      Int
+  duracaoMin Int          @default(60)
+  ativo      Boolean      @default(true)
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+
+  itens ItemOS[]
+
+  @@map("servicos")
+}
+
+model Agendamento {
+  id             String            @id @default(cuid())
+  clienteId      String
+  veiculoId      String?
+  dataHora       DateTime
+  duracaoMin     Int               @default(60)
+  servico        TipoServico
+  observacoes    String?
+  status         StatusAgendamento @default(AGENDADO)
+  ordemServicoId String?           @unique
+  criadoPorId    String?
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  cliente      Cliente       @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  veiculo      Veiculo?      @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
+  ordemServico OrdemServico? @relation(fields: [ordemServicoId], references: [id], onDelete: SetNull)
+  criadoPor    Usuario?      @relation(fields: [criadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([dataHora])
+  @@index([clienteId])
+  @@map("agendamentos")
+}
+
+model OrdemServico {
+  id                  String    @id @default(cuid())
+  numero              Int       @unique @default(autoincrement())
+  clienteId           String
+  veiculoId           String
+  mecanicoId          String?
+  criadoPorId         String?
+  status              StatusOS  @default(AGUARDANDO_APROVACAO)
+  entradaEm           DateTime  @default(now())
+  previsaoEntrega     DateTime?
+  entregueEm          DateTime?
+  relatoCliente       String?
+  kmEntrada           Int?
+  combustivel         String?
+  avarias             String?
+  itensDeixados       String?
+  observacoes         String?
+  subtotal            Int       @default(0)
+  desconto            Int       @default(0)
+  total               Int       @default(0)
+  tokenPublico        String    @unique
+  orcamentoAprovadoEm DateTime?
+  orcamentoAprovadoPor String?
+  estoqueBaixado      Boolean   @default(false)
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  cliente     Cliente               @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  veiculo     Veiculo               @relation(fields: [veiculoId], references: [id], onDelete: Restrict)
+  mecanico    Usuario?              @relation("MecanicoOS", fields: [mecanicoId], references: [id], onDelete: SetNull)
+  criadoPor   Usuario?              @relation("CriadorOS", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  itens       ItemOS[]
+  historico   HistoricoStatusOS[]
+  pagamentos  Pagamento[]
+  fotos       FotoOS[]
+  notas       NotaOS[]
+  movimentacoes MovimentacaoEstoque[]
+  agendamento Agendamento?
+  lembretes   Lembrete[]
+
+  @@index([status])
+  @@index([clienteId])
+  @@index([veiculoId])
+  @@index([mecanicoId, status])
+  @@index([entregueEm])
+  @@map("ordens_servico")
+}
+
+model ItemOS {
+  id            String   @id @default(cuid())
+  osId          String
+  tipo          TipoItem
+  descricao     String
+  servicoId     String?
+  pecaId        String?
+  quantidade    Float    @default(1)
+  precoUnitario Int
+  desconto      Int      @default(0)
+  total         Int
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  os      OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+  servico Servico?     @relation(fields: [servicoId], references: [id], onDelete: SetNull)
+  peca    Peca?        @relation(fields: [pecaId], references: [id], onDelete: Restrict)
+
+  @@index([osId])
+  @@index([pecaId])
+  @@map("itens_os")
+}
+
+model Peca {
+  id            String   @id @default(cuid())
+  nome          String
+  codigo        String?  @unique
+  categoria     String   @default("Peça")
+  marca         String?
+  unidade       String   @default("un")
+  quantidade    Float    @default(0)
+  estoqueMinimo Float    @default(0)
+  custo         Int      @default(0)
+  precoVenda    Int      @default(0)
+  ativo         Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  itens         ItemOS[]
+  movimentacoes MovimentacaoEstoque[]
+
+  @@index([nome])
+  @@index([categoria])
+  @@map("pecas")
+}
+
+model MovimentacaoEstoque {
+  id         String           @id @default(cuid())
+  pecaId     String
+  tipo       TipoMovimentacao
+  quantidade Float
+  saldoApos  Float
+  motivo     String?
+  osId       String?
+  usuarioId  String?
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  peca    Peca          @relation(fields: [pecaId], references: [id], onDelete: Cascade)
+  os      OrdemServico? @relation(fields: [osId], references: [id], onDelete: SetNull)
+  usuario Usuario?      @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([pecaId, createdAt])
+  @@map("movimentacoes_estoque")
+}
+
+/// Contas a receber (uma linha por parcela)
+model Pagamento {
+  id             String          @id @default(cuid())
+  osId           String?
+  descricao      String
+  valor          Int
+  vencimento     DateTime
+  formaPagamento FormaPagamento?
+  parcela        Int             @default(1)
+  totalParcelas  Int             @default(1)
+  status         StatusPagamento @default(PENDENTE)
+  pagoEm         DateTime?
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  os OrdemServico? @relation(fields: [osId], references: [id], onDelete: Restrict)
+
+  @@index([status, vencimento])
+  @@index([pagoEm])
+  @@index([osId])
+  @@map("pagamentos")
+}
+
+model ContaPagar {
+  id             String          @id @default(cuid())
+  fornecedor     String
+  descricao      String?
+  categoria      String?
+  valor          Int
+  vencimento     DateTime
+  status         StatusPagamento @default(PENDENTE)
+  pagoEm         DateTime?
+  formaPagamento FormaPagamento?
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  @@index([status, vencimento])
+  @@index([pagoEm])
+  @@map("contas_pagar")
+}
+
+model HistoricoStatusOS {
+  id             String    @id @default(cuid())
+  osId           String
+  statusAnterior StatusOS?
+  statusNovo     StatusOS
+  usuarioId      String?
+  origem         String    @default("SISTEMA")
+  observacao     String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  os      OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+  usuario Usuario?     @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([osId, createdAt])
+  @@map("historico_status_os")
+}
+
+model FotoOS {
+  id        String   @id @default(cuid())
+  osId      String
+  tipo      TipoFoto @default(ENTRADA)
+  dados     Bytes
+  mime      String
+  legenda   String?
+  usuarioId String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  os      OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+  usuario Usuario?     @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([osId])
+  @@map("fotos_os")
+}
+
+model NotaOS {
+  id        String   @id @default(cuid())
+  osId      String
+  usuarioId String?
+  texto     String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  os      OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+  usuario Usuario?     @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([osId])
+  @@map("notas_os")
+}
+
+model Lembrete {
+  id           String         @id @default(cuid())
+  clienteId    String
+  veiculoId    String?
+  osId         String?
+  tipo         TipoLembrete   @default(REVISAO)
+  descricao    String?
+  dataPrevista DateTime?
+  kmPrevisto   Int?
+  status       StatusLembrete @default(PENDENTE)
+  contatadoEm  DateTime?
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  cliente Cliente       @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  veiculo Veiculo?      @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+  os      OrdemServico? @relation(fields: [osId], references: [id], onDelete: SetNull)
+
+  @@index([status, dataPrevista])
+  @@map("lembretes")
+}

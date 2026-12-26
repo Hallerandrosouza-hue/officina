@@ -1,0 +1,7 @@
+.pgdata
+.env
+.env.local
+node_modules
+.next
+scripts
+*.tsbuildinfo
