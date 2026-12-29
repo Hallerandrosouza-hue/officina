@@ -80,6 +80,7 @@ export function Shell({
           <Link
             key={i.rotulo}
             href={i.href}
+            prefetch={false}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
               ativo(i.href) ? "bg-orange-500/15 font-medium text-orange-400" : "text-neutral-300 hover:bg-neutral-800 hover:text-white"
             }`}
