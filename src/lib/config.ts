@@ -1,29 +1,38 @@
 import { headers } from "next/headers";
+import { unstable_cache } from "next/cache";
 import { prisma } from "./prisma";
 
+const lerConfigCache = unstable_cache(
+  async () => {
+    const cfg = await prisma.configuracao.findUnique({ where: { id: 1 }, omit: { logo: true } });
+    return (
+      cfg ?? {
+        id: 1,
+        nomeOficina: "Minha Oficina",
+        cnpj: null,
+        endereco: null,
+        telefone: null,
+        whatsapp: null,
+        email: null,
+        horarioFuncionamento: null,
+        logoMime: null,
+        agendaInicio: "08:00",
+        agendaFim: "18:00",
+        agendaIntervaloMin: 60,
+        agendaDiasSemana: "1,2,3,4,5,6",
+        agendaVagasPorHorario: 2,
+        rodapeDocumentos: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }
+    );
+  },
+  ["configuracao-oficina"],
+  { revalidate: 60, tags: ["configuracao"] },
+);
+
 export async function obterConfig() {
-  const cfg = await prisma.configuracao.findUnique({ where: { id: 1 }, omit: { logo: true } });
-  return (
-    cfg ?? {
-      id: 1,
-      nomeOficina: "Minha Oficina",
-      cnpj: null,
-      endereco: null,
-      telefone: null,
-      whatsapp: null,
-      email: null,
-      horarioFuncionamento: null,
-      logoMime: null,
-      agendaInicio: "08:00",
-      agendaFim: "18:00",
-      agendaIntervaloMin: 60,
-      agendaDiasSemana: "1,2,3,4,5,6",
-      agendaVagasPorHorario: 2,
-      rodapeDocumentos: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }
-  );
+  return lerConfigCache();
 }
 
 /** URL base pública para links enviados ao cliente. */

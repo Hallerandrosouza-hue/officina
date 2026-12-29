@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import type { Perfil, TipoServico } from "@prisma/client";
 import { exigirUsuario, hashSenha } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -45,6 +45,7 @@ export async function salvarConfiguracao(_: EstadoAcao, fd: FormData): Promise<E
       create: { id: 1, ...d, agendaDiasSemana, ...logoData },
       update: { ...d, agendaDiasSemana, ...logoData },
     });
+    revalidateTag("configuracao");
     revalidatePath("/configuracoes");
     revalidatePath("/");
     revalidatePath("/login");
@@ -78,6 +79,7 @@ export async function salvarServicoPadrao(_: EstadoAcao, fd: FormData): Promise<
     } else {
       await prisma.servico.create({ data: d });
     }
+    revalidateTag("configuracao");
     revalidatePath("/configuracoes");
     return { ok: true, msg: id ? "Serviço atualizado." : "Serviço adicionado à tabela." };
   });
@@ -89,6 +91,7 @@ export async function excluirServicoPadrao(id: string): Promise<EstadoAcao> {
     const usos = await prisma.itemOS.count({ where: { servicoId: id } });
     if (usos > 0) await prisma.servico.update({ where: { id }, data: { ativo: false } });
     else await prisma.servico.delete({ where: { id } });
+    revalidateTag("configuracao");
     revalidatePath("/configuracoes");
   });
 }
@@ -111,6 +114,7 @@ export async function criarUsuario(_: EstadoAcao, fd: FormData): Promise<EstadoA
     await prisma.usuario.create({
       data: { nome: d.nome, email: d.email, perfil: d.perfil, senhaHash: await hashSenha(d.senha) },
     });
+    revalidateTag("configuracao");
     revalidatePath("/configuracoes");
     return { ok: true, msg: "Usuário criado." };
   });
@@ -126,6 +130,7 @@ export async function alternarAtivoUsuario(id: string): Promise<EstadoAcao> {
       where: { id },
       data: { ativo: !u.ativo, sessaoVersao: { increment: 1 } },
     });
+    revalidateTag("configuracao");
     revalidatePath("/configuracoes");
   });
 }
@@ -140,6 +145,7 @@ export async function redefinirSenhaUsuario(_: EstadoAcao, fd: FormData): Promis
       where: { id },
       data: { senhaHash: await hashSenha(senha), sessaoVersao: { increment: 1 } },
     });
+    revalidateTag("configuracao");
     revalidatePath("/configuracoes");
     return { ok: true, msg: "Senha atualizada e sessões antigas encerradas." };
   });
